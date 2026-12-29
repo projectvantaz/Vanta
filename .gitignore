@@ -1,0 +1,10 @@
+.blood/
+build/
+dist/
+*.exe
+*.obj
+*.pdb
+*.ilk
+.vercel
+node_modules/
+.DS_Store

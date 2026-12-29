@@ -1,0 +1,480 @@
+namespace vanta
+
+priv fn join3(a: str, b: str, c: str) -> str {
+    return std.path.join(std.path.join(a, b), c)
+}
+
+priv fn github_icon() -> html.Html {
+    return html"<svg class=\"github-icon\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.2 11.38.6.11.82-.26.82-.58 0-.28-.01-1.04-.02-2.04-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.8 1.3 3.49 1 .11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.11-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 3-.4c1.02 0 2.04.14 3 .4 2.28-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.61-2.8 5.62-5.48 5.92.43.37.81 1.1.81 2.22 0 1.6-.02 2.89-.02 3.28 0 .32.21.7.82.58A12.01 12.01 0 0 0 24 12c0-6.63-5.37-12-12-12Z\"/></svg>"
+}
+
+priv fn project_glyph(index: u64) -> html.Html {
+    if index == 0u64 {
+        return html"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m8 7-5 5 5 5\"/><path d=\"m16 7 5 5-5 5\"/><path d=\"m13.5 4-3 16\"/></svg>"
+    }
+    return html"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 12s3.7-6.5 9.5-6.5c4.2 0 6.8 3.2 8.5 6.5-1.7 3.3-4.3 6.5-8.5 6.5-5.8 0-9.5-6.5-9.5-6.5Z\"/><path d=\"M17.5 9.8 21.5 12l-4 2.2\"/><circle cx=\"8.4\" cy=\"11\" r=\"0.9\" fill=\"currentColor\" stroke=\"none\"/></svg>"
+}
+
+priv fn render_project_card(p: Project, index: u64) -> html.Html {
+    let name: str = p.name.clone()
+    let description: str = p.description.clone()
+    let url: str = p.url.clone()
+    let repo: str = p.repo.clone()
+    let tag: str = p.tag.clone()
+    let idx_label: str = pad2(index + 1u64)
+    let order_num: u64 = index + 5u64
+    let glyph: html.Html = project_glyph(index)
+    let gh_icon: html.Html = github_icon()
+    return html"""
+<article class="project-card" data-reveal style="--reveal-order: $order_num">
+  <div class="card-sheen" aria-hidden="true"></div>
+  <div class="card-top">
+    <div class="project-glyph">$glyph</div>
+    <span class="card-index">$idx_label</span>
+  </div>
+  <h3 class="project-title"><a class="project-link" href="$url" target="_blank" rel="noopener noreferrer">$name</a></h3>
+  <p class="project-desc">$description</p>
+  <div class="card-footer">
+    <div class="card-meta">
+      <span class="repo-path">$repo</span>
+      <span class="repo-tag">$tag</span>
+    </div>
+    <span class="project-cta" aria-hidden="true">$gh_icon<span>GitHub</span><svg class="cta-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></span>
+  </div>
+</article>
+"""
+}
+
+pub struct AssetVersions {
+    pub css: str,
+    pub data: str,
+    pub core: str,
+    pub main: str,
+    pub tcore: str,
+    pub term: str,
+    pub namefx: str,
+}
+
+pub fn main_page_html(d: SiteData, tags: AssetVersions) -> str {
+    let cards: Vec<html.Html> = []
+    for i in 0u64..d.projects.len() {
+        if d.projects.get_view(i) is .Some(p) {
+            cards.push(render_project_card(p, i))
+        }
+    }
+    let css_v: str = tags.css.clone()
+    let data_v: str = tags.data.clone()
+    let core_v: str = tags.core.clone()
+    let main_v: str = tags.main.clone()
+    let tcore_v: str = tags.tcore.clone()
+    let term_v: str = tags.term.clone()
+    let namefx_v: str = tags.namefx.clone()
+    let css_href: str = "/assets/main.css?v=${css_v}"
+    let data_href: str = "/assets/site-data.js?v=${data_v}"
+    let core_href: str = "/assets/player-core.js?v=${core_v}"
+    let main_href: str = "/assets/main.js?v=${main_v}"
+    let tcore_href: str = "/assets/terminal-core.js?v=${tcore_v}"
+    let term_href: str = "/assets/terminal.js?v=${term_v}"
+    let namefx_href: str = "/assets/name-glitch.js?v=${namefx_v}"
+    let first_src: str = if d.videos.get_view(0u64) is .Some(v) { v.src.clone() } else { "/videos/scene-01.mp4" }
+    let dl_href: str = d.download_path.clone()
+    let scene_total: str = pad2(d.videos.len())
+    let page = html"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070709">
+  <meta name="description" content="Vanta's Profile — Professional APK modder of 1 year.">
+  <meta property="og:title" content="Vanta's Profile">
+  <meta property="og:description" content="Professional APK modder of 1 year.">
+  <meta property="og:type" content="website">
+  <title>Vanta's Profile</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="$css_href">
+  <script defer src="$data_href"></script>
+  <script defer src="$core_href"></script>
+  <script defer src="$tcore_href"></script>
+  <script defer src="$main_href"></script>
+  <script defer src="$namefx_href"></script>
+  <script defer src="$term_href"></script>
+</head>
+<body class="is-loading">
+  <div class="bg-stage" aria-hidden="true">
+    <div class="bg-fallback"></div>
+    <video id="videoA" class="bg-video is-active" src="$first_src" playsinline loop muted preload="auto" disablepictureinpicture></video>
+    <video id="videoB" class="bg-video" playsinline loop muted preload="none" disablepictureinpicture></video>
+    <div class="bg-scrim"></div>
+    <div class="bg-ambient"></div>
+    <div class="bg-grain"></div>
+  </div>
+
+  <div class="site-shell">
+    <header class="topbar" data-reveal style="--reveal-order: 0">
+      <a class="brand" href="/" aria-label="Vanta's Profile">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 12 19 19 5.5"/></svg>
+        </span>
+        <span class="brand-name">Vanta's Profile</span>
+      </a>
+
+      <div class="clock-widget" id="clockWidget" role="timer" aria-label="Local time and date">
+        <span class="clock-status-dot" aria-hidden="true"></span>
+        <div class="clock-lines">
+          <time class="clock-time" id="clockTime">00:00:00</time>
+          <span class="clock-date" id="clockDate">Loading date</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section class="hero glass-panel" id="profile" aria-labelledby="profileName" data-reveal style="--reveal-order: 1">
+        <div class="hero-edge" aria-hidden="true"></div>
+        <div class="hero-head" data-reveal style="--reveal-order: 2">
+          <div class="monogram-wrap" aria-hidden="true">
+            <span class="monogram-ring"></span>
+            <span class="monogram-core">V</span>
+          </div>
+          <div class="eyebrow-block">
+            <span class="eyebrow">Personal Profile</span>
+            <span class="eyebrow-sub">Vanta's Profile</span>
+          </div>
+        </div>
+        <h1 class="hero-name" id="profileName" data-text="Vanta" aria-label="Vanta" data-phase="hold" data-reveal style="--reveal-order: 3"><span class="hero-name-text" id="heroNameText">Vanta</span><span class="hero-name-caret" aria-hidden="true"></span></h1>
+        <p class="hero-desc" data-reveal style="--reveal-order: 4">Professional APK modder of 1 year.</p>
+        <div class="hero-rule" data-reveal style="--reveal-order: 4" aria-hidden="true"><span></span></div>
+      </section>
+
+      <section class="projects-section" aria-labelledby="projectsHeading">
+        <div class="section-head" data-reveal style="--reveal-order: 5">
+          <h2 class="section-title" id="projectsHeading">Projects</h2>
+          <span class="section-rule" aria-hidden="true"></span>
+          <span class="section-count">02</span>
+        </div>
+        <div class="projects-grid">
+          $cards
+        </div>
+      </section>
+    </main>
+
+    <section class="terminal-section" id="terminalSection" aria-labelledby="terminalHeading" data-reveal style="--reveal-order: 7">
+      <div class="section-head">
+        <h2 class="section-title" id="terminalHeading">Terminal</h2>
+        <span class="section-rule" aria-hidden="true"></span>
+        <span class="section-count">CLI</span>
+      </div>
+      <div class="terminal-window">
+        <div class="terminal-bar">
+          <div class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          <span class="terminal-title">vanta@profile:~</span>
+          <span class="terminal-status" id="terminalStatus" role="status">ready</span>
+        </div>
+        <div class="terminal-body">
+          <div class="terminal-output" id="terminalOutput" role="log" aria-label="Terminal output">
+            <div class="term-line term-banner">$ Vanta Terminal (Run help)</div>
+            <div class="term-line term-muted">type help to list commands</div>
+          </div>
+          <form class="terminal-form" id="terminalForm" autocomplete="off">
+            <label class="terminal-prompt" for="terminalInput" aria-label="Command prompt">$</label>
+            <input class="terminal-input" id="terminalInput" name="command" type="text" placeholder="help" aria-label="Terminal command input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120">
+            <button type="submit" class="terminal-run-btn">Run</button>
+          </form>
+        </div>
+      </div>
+      <div class="terminal-chips" aria-label="Quick commands">
+        <button type="button" class="terminal-chip" data-term-run="help">help</button>
+        <button type="button" class="terminal-chip" data-term-run="fetchstatus">fetchstatus</button>
+        <button type="button" class="terminal-chip" data-term-run="download fsh">download fsh</button>
+        <button type="button" class="terminal-chip" data-term-run="download obnoxia">download obnoxia</button>
+        <button type="button" class="terminal-chip" data-term-run="discord">discord</button>
+        <button type="button" class="terminal-chip" data-term-run="primecode">primecode</button>
+        <button type="button" class="terminal-chip" data-term-run="clear">clear</button>
+      </div>
+    </section>
+
+    <footer class="site-footer" data-reveal style="--reveal-order: 8">
+      <span class="footer-brand">Vanta's Profile</span>
+      <span class="footer-dot" aria-hidden="true">·</span>
+      <a class="footer-link" href="$dl_href">fsh Root download</a>
+    </footer>
+  </div>
+
+  <div class="dock-positioner" data-reveal style="--reveal-order: 8">
+    <div class="media-dock" id="mediaDock" role="region" aria-label="Music and background controls">
+      <button type="button" class="music-toggle" id="musicToggle" role="switch" aria-checked="false" aria-label="Music">
+        <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="music-label">Music</span>
+        <span class="music-state" id="musicState">OFF</span>
+      </button>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <div class="volume-group">
+        <button type="button" class="icon-btn mute-btn" id="muteBtn" aria-label="Mute audio" aria-pressed="false" title="Mute / unmute">
+          <svg class="ico-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <svg class="ico-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 5 6"/><path d="m21 9-5 6"/></svg>
+        </button>
+        <input type="range" class="volume-slider" id="volumeSlider" min="0" max="100" step="1" value="65" aria-label="Volume">
+        <output class="volume-value" id="volumeValue" for="volumeSlider">65%</output>
+      </div>
+
+      <span class="dock-divider dock-divider-right" aria-hidden="true"></span>
+
+      <div class="scene-group">
+        <div class="scene-readout">
+          <span class="scene-kicker">Scene</span>
+          <span class="scene-count" id="sceneCount">01 / $scene_total</span>
+        </div>
+        <button type="button" class="icon-btn next-btn" id="nextSceneBtn" aria-label="Next background video" title="Next scene">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 8 7-8 7V5Z"/><path d="M18 5v14"/></svg>
+        </button>
+      </div>
+
+      <div class="dock-progress" aria-hidden="true"><span id="sceneProgress"></span></div>
+    </div>
+  </div>
+
+  <p class="sr-only" id="audioLive" aria-live="polite"></p>
+</body>
+</html>
+"""
+    return page.into_str()
+}
+
+pub fn download_page_html(apk_size_label: str, has_apk: bool) -> str {
+    let size_label: str = apk_size_label.clone()
+    let apk_href: str = APK_URL
+    let gh_url: str = "https://github.com/projectvantaz/fshRoot"
+    let status_note: str = if has_apk { "APK package ready" } else { "Package temporarily unavailable" }
+    let page = html"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#09090b">
+  <meta name="robots" content="noindex">
+  <title>Download fsh Root</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0%, #1a1a20 0%, #09090b 60%); color: #f4f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+    .card { width: min(480px, 100%); padding: 36px 32px; border-radius: 24px; background: rgba(24, 24, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+    .tag { display: inline-block; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #a1a1aa; margin-bottom: 14px; }
+    h1 { margin: 0 0 10px; font-size: 32px; letter-spacing: -0.03em; font-weight: 650; }
+    p { margin: 0 0 24px; color: #b4b4bc; line-height: 1.6; font-size: 14.5px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 26px; }
+    .meta span { font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #d4d4d8; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); padding: 5px 9px; border-radius: 8px; }
+    .dl { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 20px; border-radius: 14px; background: #f4f4f5; color: #09090b; font-weight: 650; font-size: 15px; text-decoration: none; transition: transform 0.2s ease, background 0.2s ease; }
+    .dl:hover { background: #ffffff; transform: translateY(-2px); }
+    .dl small { font-weight: 500; font-size: 12.5px; opacity: 0.65; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .note { margin: 12px 0 22px; font-size: 12px; color: #8e8e96; }
+    .row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 20px; }
+    .row a { color: #d4d4d8; text-decoration: none; transition: color 0.2s ease; }
+    .row a:hover { color: #ffffff; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="tag">Dedicated Download</span>
+    <h1>fsh Root</h1>
+    <p>Monochrome Android root manager for Meta Quest 3S and Quest 3 on Horizon OS.</p>
+    <div class="meta"><span>dev.fsh.app</span><span>arm64-v8a</span><span>minSdk 29</span><span>Android 10+</span></div>
+    <a class="dl" id="apkDownloadLink" href="$apk_href" download="fsh.apk"><span>Download fsh.apk</span><small>$size_label</small></a>
+    <p class="note">$status_note · Verify compatibility with your device before installing.</p>
+    <div class="row">
+      <a href="$gh_url" target="_blank" rel="noopener noreferrer">Source on GitHub ↗</a>
+      <a href="/">← Vanta's Profile</a>
+    </div>
+  </main>
+</body>
+</html>
+"""
+    return page.into_str()
+}
+
+pub fn site_data_js(d: SiteData) -> str {
+    let encoded: str = std.json.encode(d)
+    return "window.__VANTA_SITE__ = ${encoded};\n"
+}
+
+pub fn favicon_svg() -> str {
+    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"16\" fill=\"#0c0c0f\"/><rect x=\"1\" y=\"1\" width=\"62\" height=\"62\" rx=\"15\" fill=\"none\" stroke=\"#2c2c33\" stroke-width=\"2\"/><path d=\"M18 18 32 47 46 18\" fill=\"none\" stroke=\"#f4f4f5\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>\n"
+}
+
+pub fn vercel_json() -> str {
+    return r#"{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "trailingSlash": true,
+  "rewrites": [
+    { "source": "/download/fshroot", "destination": "/download/fshroot/index.html" },
+    { "source": "/download/fshroot/", "destination": "/download/fshroot/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    },
+    {
+      "source": "/videos/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" },
+        { "key": "Accept-Ranges", "value": "bytes" }
+      ]
+    },
+    {
+      "source": "/download/fshroot/fsh.apk",
+      "headers": [
+        { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+        { "key": "Content-Disposition", "value": "attachment; filename=\"fsh.apk\"" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+      ]
+    }
+  ]
+}
+"#
+}
+
+priv fn format_mb(bytes: u64) -> str {
+    if bytes == 0u64 { return "0.0 MB" }
+    let tenths: u64 = (bytes * 10u64) / 1048576u64
+    let whole: u64 = tenths / 10u64
+    let frac: u64 = tenths % 10u64
+    return "${whole}.${frac} MB"
+}
+
+priv fn list_mp4_files(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    if !std.sys.Fs.exists(dir)? { return out }
+    for entry in std.sys.Fs.list(dir)? {
+        if entry.kind == .File && is_mp4_name(entry.name) {
+            let name: str = entry.name.clone()
+            out.push(move name)
+        }
+    }
+    out.sort()
+    return out
+}
+
+@derive(std.Json)
+pub struct BuildReport {
+    pub videos_copied: u64,
+    pub video_names: Vec<str>,
+    pub apk_ready: bool,
+    pub apk_bytes: u64,
+}
+
+pub fn build_site(root: str) -> BuildReport needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let public_dir: str = std.path.join(root, PUBLIC_DIR)
+    let videos_out: str = std.path.join(public_dir, "videos")
+    let assets_out: str = std.path.join(public_dir, "assets")
+    let dl_out: str = join3(public_dir, "download", "fshroot")
+    std.sys.Fs.make_dir_all(videos_out)?
+    std.sys.Fs.make_dir_all(assets_out)?
+    std.sys.Fs.make_dir_all(dl_out)?
+
+    let local_dir: str = std.path.join(root, "Videos")
+    let parent_dir: str = std.path.join(root, "../Videos")
+    let local_files: Vec<str> = list_mp4_files(local_dir)?
+    let use_parent: bool = local_files.is_empty()
+    let actual_source: str = if use_parent { parent_dir } else { local_dir }
+    let files: Vec<str> = if use_parent { list_mp4_files(parent_dir)? } else { local_files }
+    let tracks: Vec<VideoTrack> = []
+    let video_names: Vec<str> = []
+    for i in 0u64..files.len() {
+        let fname: str = files[i].clone()
+        let scene_num: str = pad2(i + 1u64)
+        let dst_name: str = "scene-${scene_num}.mp4"
+        let scene_id: str = "scene-${scene_num}"
+        let track_src: str = "/videos/${dst_name}"
+        let track_label: str = "Scene ${scene_num}"
+        let from: str = std.path.join(actual_source, fname)
+        let to: str = std.path.join(videos_out, dst_name)
+        let _ = std.sys.Fs.copy_file(from, to)?
+        tracks.push(VideoTrack { id: move scene_id, src: move track_src, label: move track_label })
+        video_names.push(move dst_name)
+    }
+
+    let apk_dst: str = std.path.join(dl_out, APK_FILENAME)
+    let local_apk: str = std.path.join(root, "../fsh-clean/fsh.apk")
+    let win_apk: str = "C:/Users/PC/Downloads/fsh-clean/fsh.apk"
+    let has_local_apk: bool = std.sys.Fs.exists(local_apk)?
+    let has_win_apk: bool = !has_local_apk && std.sys.Fs.exists(win_apk)?
+    let has_existing_apk: bool = !has_local_apk && !has_win_apk && std.sys.Fs.exists(apk_dst)?
+    let copied_apk_bytes: u64 = if has_local_apk {
+        std.sys.Fs.copy_file(local_apk, apk_dst)?
+    } else if has_win_apk {
+        std.sys.Fs.copy_file(win_apk, apk_dst)?
+    } else {
+        0u64
+    }
+    let apk_bytes: u64 = if copied_apk_bytes > 0u64 {
+        copied_apk_bytes
+    } else if has_existing_apk {
+        std.sys.Fs.read(apk_dst)?.len()
+    } else {
+        0u64
+    }
+    let apk_copied: bool = apk_bytes > 0u64
+    let web_css: str = std.sys.Fs.read_text(std.path.join(root, "web/main.css"))?
+    let web_core: str = std.sys.Fs.read_text(std.path.join(root, "web/player-core.js"))?
+    let web_main: str = std.sys.Fs.read_text(std.path.join(root, "web/main.js"))?
+    let web_tcore: str = std.sys.Fs.read_text(std.path.join(root, "web/terminal-core.js"))?
+    let web_term: str = std.sys.Fs.read_text(std.path.join(root, "web/terminal.js"))?
+    let web_namefx: str = std.sys.Fs.read_text(std.path.join(root, "web/name-glitch.js"))?
+    std.sys.write_text(std.path.join(assets_out, "main.css"), web_css)?
+    std.sys.write_text(std.path.join(assets_out, "player-core.js"), web_core)?
+    std.sys.write_text(std.path.join(assets_out, "main.js"), web_main)?
+    std.sys.write_text(std.path.join(assets_out, "terminal-core.js"), web_tcore)?
+    std.sys.write_text(std.path.join(assets_out, "terminal.js"), web_term)?
+    std.sys.write_text(std.path.join(assets_out, "name-glitch.js"), web_namefx)?
+
+    let site_data: SiteData = make_site_data(move tracks)
+    let data_js: str = site_data_js(site_data)
+    let data_tag: str = content_tag(data_js)
+    std.sys.write_text(std.path.join(assets_out, "site-data.js"), data_js)?
+    std.sys.write_text(std.path.join(assets_out, "site-data.json"), std.json.encode(site_data))?
+
+    let css_tag: str = content_tag(web_css)
+    let core_tag: str = content_tag(web_core)
+    let main_tag: str = content_tag(web_main)
+    let tcore_tag: str = content_tag(web_tcore)
+    let term_tag: str = content_tag(web_term)
+    let namefx_tag: str = content_tag(web_namefx)
+    let versions: AssetVersions = AssetVersions {
+        css: css_tag,
+        data: data_tag,
+        core: core_tag,
+        main: main_tag,
+        tcore: tcore_tag,
+        term: term_tag,
+        namefx: namefx_tag,
+    }
+    std.sys.write_text(std.path.join(public_dir, "index.html"), main_page_html(site_data, versions))?
+    std.sys.write_text(std.path.join(dl_out, "index.html"), download_page_html(format_mb(apk_bytes), apk_copied))?
+    std.sys.write_text(std.path.join(public_dir, "favicon.svg"), favicon_svg())?
+    std.sys.write_text(std.path.join(root, "vercel.json"), vercel_json())?
+
+    return BuildReport {
+        videos_copied: video_names.len(),
+        video_names: move video_names,
+        apk_ready: apk_copied,
+        apk_bytes: apk_bytes,
+    }
+}
+

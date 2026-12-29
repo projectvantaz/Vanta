@@ -1,0 +1,159 @@
+namespace vanta
+
+pub const SITE_NAME: str = "Vanta's Profile"
+pub const DISPLAY_NAME: str = "Vanta"
+pub const PROFILE_DESCRIPTION: str = "Professional APK modder of 1 year."
+pub const DOWNLOAD_PATH: str = "/download/fshroot/"
+pub const APK_FILENAME: str = "fsh.apk"
+pub const APK_URL: str = "/download/fshroot/fsh.apk"
+pub const PUBLIC_DIR: str = "public"
+pub const DISCORD_URL: str = "https://discord.gg/Ed6syctmqG"
+pub const PRIMECODE_URL: str = "https://getprimecode.pages.dev"
+
+@derive(std.Json)
+pub struct Project {
+    pub name: str,
+    pub description: str,
+    pub url: str,
+    pub repo: str,
+    pub tag: str,
+}
+
+@derive(std.Json)
+pub struct VideoTrack {
+    pub id: str,
+    pub src: str,
+    pub label: str,
+}
+
+@derive(Copy, std.Json)
+pub struct SiteConfig {
+    pub switch_interval_ms: u64,
+    pub crossfade_ms: u64,
+    pub default_volume: u64,
+}
+
+@derive(std.Json)
+pub struct TerminalDownload {
+    pub key: str,
+    pub label: str,
+    pub repo: str,
+    pub zip_url: str,
+}
+
+@derive(std.Json)
+pub struct TerminalConfig {
+    pub discord_url: str,
+    pub primecode_url: str,
+    pub downloads: Vec<TerminalDownload>,
+}
+
+@derive(std.Json)
+pub struct SiteData {
+    pub site_name: str,
+    pub display_name: str,
+    pub description: str,
+    pub download_path: str,
+    pub apk_url: str,
+    pub projects: Vec<Project>,
+    pub videos: Vec<VideoTrack>,
+    pub config: SiteConfig,
+    pub terminal: TerminalConfig,
+}
+
+pub fn projects() -> Vec<Project> {
+    return [
+        Project {
+            name: "Obnoxia Website",
+            description: "Web hub and raw script endpoints for Obnoxia, built with Next.js and TypeScript.",
+            url: "https://github.com/projectvantaz/obnoxia",
+            repo: "projectvantaz/obnoxia",
+            tag: "TypeScript",
+        },
+        Project {
+            name: "fsh Root",
+            description: "Monochrome Android root manager for Meta Quest 3S and Quest 3 on Horizon OS.",
+            url: "https://github.com/projectvantaz/fshRoot",
+            repo: "projectvantaz/fshRoot",
+            tag: "Java · Android",
+        },
+    ]
+}
+
+pub fn site_config() -> SiteConfig {
+    return SiteConfig {
+        switch_interval_ms: 16000u64,
+        crossfade_ms: 1600u64,
+        default_volume: 65u64,
+    }
+}
+
+pub fn terminal_config() -> TerminalConfig {
+    return TerminalConfig {
+        discord_url: DISCORD_URL,
+        primecode_url: PRIMECODE_URL,
+        downloads: [
+            TerminalDownload {
+                key: "fsh",
+                label: "fsh Root source",
+                repo: "projectvantaz/fshRoot",
+                zip_url: "https://github.com/projectvantaz/fshRoot/archive/refs/heads/main.zip",
+            },
+            TerminalDownload {
+                key: "obnoxia",
+                label: "Obnoxia source",
+                repo: "projectvantaz/obnoxia",
+                zip_url: "https://github.com/projectvantaz/obnoxia/archive/refs/heads/main.zip",
+            },
+        ],
+    }
+}
+
+pub fn make_site_data(move videos: Vec<VideoTrack>) -> SiteData {
+    return SiteData {
+        site_name: SITE_NAME,
+        display_name: DISPLAY_NAME,
+        description: PROFILE_DESCRIPTION,
+        download_path: DOWNLOAD_PATH,
+        apk_url: APK_URL,
+        projects: projects(),
+        videos: move videos,
+        config: site_config(),
+        terminal: terminal_config(),
+    }
+}
+
+pub fn ascii_lower(s: str) -> str {
+    let buf = std.bytes.Bytes.new()
+    let bytes: [u8] = s
+    for i in 0u64..bytes.len() {
+        let b: u8 = bytes[i]
+        let lower: u8 = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+        buf.push_byte(lower)
+    }
+    return std.bytes.Bytes.into_str_lossy(move buf)
+}
+
+pub fn is_mp4_name(name: str) -> bool {
+    return ascii_lower(name).ends_with(".mp4")
+}
+
+pub fn pad2(n: u64) -> str {
+    if n < 10u64 { return "0${n}" }
+    return "${n}"
+}
+
+@overflow(wrap)
+pub fn fnv1a_hex(bytes: Vec<u8>) -> str {
+    let h: u64 = 14695981039346656037u64
+    for i in 0u64..bytes.len() {
+        h = (h ^ bytes[i].to_u64()) * 1099511628211u64
+    }
+    let buf = std.bytes.Bytes.new()
+    buf.push_hex(h, 16u64, .Lower)
+    return std.bytes.Bytes.into_str_lossy(move buf)
+}
+
+pub fn content_tag(s: str) -> str {
+    return fnv1a_hex(std.bytes.of_str(s))
+}

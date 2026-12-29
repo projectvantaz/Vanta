@@ -1,0 +1,61 @@
+namespace vanta
+
+priv fn public_root() -> std.path.OsPath {
+    return std.path.OsPath.from_str(PUBLIC_DIR)
+}
+
+priv fn file_options_for(raw_path: str) -> http.FileOptions {
+    let is_media: bool = raw_path.starts_with("/assets/") || raw_path.starts_with("/videos/") || raw_path.ends_with(".apk")
+    let cc: Option<str> = if is_media { .Some("public, max-age=3600") } else { .Some("no-cache") }
+    return http.FileOptions { max_buffered_bytes: 134217728u64, cache_control: move cc }
+}
+
+priv fn not_found_page() -> http.Response {
+    let page = html"""
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Not Found — Vanta's Profile</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#09090b;color:#f4f4f5;font-family:system-ui,sans-serif}a{color:#d4d4d8}</style></head><body><main><h1>404</h1><p><a href="/">Back to Vanta's Profile</a></p></main></body></html>
+"""
+    return http.Response.text(404, page.into_str()).with_content_type("text/html; charset=utf-8")
+}
+
+layer VantaApp: http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/api/site", 1)?
+        b.add(.Get, "/api/health", 2)?
+        b.add(.Get, "/*path", 3)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let raw: str = std.text.from_utf8_slice(req.path()) ?? "/"
+        if req.match_status == 405u16 {
+            return http.unmatched_response(req) ?? http.Response.empty(405u16)
+        }
+        if req.route_id == 0u32 || req.route_id == 3u32 {
+            let opts: http.FileOptions = file_options_for(raw)
+            let res: http.Response = http.serve_file(public_root(), raw, req, opts)
+            if res.status == 404u16 {
+                return not_found_page()
+            }
+            if raw.starts_with("/download/fshroot/fsh.apk") && (res.status == 200u16 || res.status == 206u16) {
+                return res
+                    .with_header("Content-Disposition", "attachment; filename=\"fsh.apk\"")
+                    .with_content_type("application/vnd.android.package-archive")
+            }
+            return res
+        }
+        if http.unmatched_response(req) is .Some(ans) { return ans }
+        if req.route_id == 1u32 {
+            let json_path: str = std.path.join(PUBLIC_DIR, "assets/site-data.json")
+            let body: str = std.sys.Fs.read_text(json_path) ?? ""
+            if body.is_empty() {
+                return http.Response.text(503, "site manifest not built").with_content_type("text/plain; charset=utf-8")
+            }
+            return http.Response.text(200, body)
+                .with_content_type("application/json; charset=utf-8")
+                .with_header("Cache-Control", "no-store")
+        }
+        return http.Response.text(200, "{\"status\":\"ok\",\"service\":\"vanta\"}")
+            .with_content_type("application/json; charset=utf-8")
+            .with_header("Cache-Control", "no-store")
+    }
+}

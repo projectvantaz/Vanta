@@ -1,0 +1,162 @@
+namespace vanta
+
+test "exact verified identity and project links" {
+    assert SITE_NAME == "Vanta's Profile"
+    assert DISPLAY_NAME == "Vanta"
+    assert PROFILE_DESCRIPTION == "Professional APK modder of 1 year."
+    let ps: Vec<Project> = projects()
+    assert ps.len() == 2
+    assert ps[0].name == "Obnoxia Website"
+    assert ps[0].url == "https://github.com/projectvantaz/obnoxia"
+    assert ps[1].name == "fsh Root"
+    assert ps[1].url == "https://github.com/projectvantaz/fshRoot"
+}
+
+test "pure helpers behave deterministically" {
+    assert pad2(1) == "01"
+    assert pad2(12) == "12"
+    assert ascii_lower("CLIP.MP4") == "clip.mp4"
+    assert is_mp4_name("ssstik.io_123.mp4")
+    assert is_mp4_name("CLIPS.MP4")
+    assert !is_mp4_name("notes.txt")
+    assert fnv1a_hex(std.bytes.of_str("abc")).len() == 16
+    assert fnv1a_hex(std.bytes.of_str("abc")) == fnv1a_hex(std.bytes.of_str("abc"))
+    assert fnv1a_hex(std.bytes.of_str("abc")) != fnv1a_hex(std.bytes.of_str("abd"))
+}
+
+test "build_site writes independent pages, hashed assets and valid manifest" {
+    provide { std.sys.Host } {
+        let report = build_site(".")?
+        assert report.videos_copied >= 1
+        assert report.videos_copied == 3
+
+        let index_html: str = std.sys.Fs.read_text("public/index.html")?
+        assert index_html.contains("<title>Vanta's Profile</title>")
+        assert index_html.contains("id=\"heroNameText\">Vanta</span>")
+        assert index_html.contains("Professional APK modder of 1 year.")
+        assert index_html.contains("https://github.com/projectvantaz/obnoxia")
+        assert index_html.contains("https://github.com/projectvantaz/fshRoot")
+        assert index_html.contains("github-icon")
+        assert index_html.contains("/download/fshroot/")
+        assert index_html.contains("/assets/main.css?v=")
+        assert index_html.contains("/assets/site-data.js?v=")
+        assert index_html.contains("/assets/player-core.js?v=")
+        assert index_html.contains("/assets/main.js?v=")
+        assert index_html.contains("id=\"terminalSection\"")
+        assert index_html.contains("$ Vanta Terminal (Run help)")
+        assert index_html.contains("id=\"terminalInput\"")
+        assert index_html.contains("/assets/terminal-core.js?v=")
+        assert index_html.contains("/assets/terminal.js?v=")
+        assert index_html.contains("/assets/name-glitch.js?v=")
+        assert index_html.contains("</main>\n\n    <section class=\"terminal-section\" id=\"terminalSection\"")
+
+        let dl_html: str = std.sys.Fs.read_text("public/download/fshroot/index.html")?
+        assert dl_html.contains("Download fsh.apk")
+        assert dl_html.contains("/download/fshroot/fsh.apk")
+        assert dl_html.contains("https://github.com/projectvantaz/fshRoot")
+        assert !dl_html.contains("/assets/main.js")
+        assert !dl_html.contains("/assets/main.css")
+        assert !dl_html.contains("/assets/player-core.js")
+        assert !dl_html.contains("terminal")
+        assert !dl_html.contains("name-glitch")
+
+        let vercel: str = std.sys.Fs.read_text("vercel.json")?
+        assert vercel.contains("\"outputDirectory\": \"public\"")
+        assert vercel.contains("\"/download/fshroot/\"")
+        assert vercel.contains("/download/fshroot/index.html")
+        assert vercel.contains("application/vnd.android.package-archive")
+
+        let raw_data_js: str = std.sys.Fs.read_text("public/assets/site-data.js")?
+        let prefix_len: u64 = "window.__VANTA_SITE__ = ".len()
+        let json_text: str = raw_data_js[prefix_len..(raw_data_js.len() - 2u64)]
+        let decoded: SiteData = std.json.decode(json_text)?
+        assert decoded.site_name == "Vanta's Profile"
+        assert decoded.projects.len() == 2
+        assert decoded.videos.len() == report.videos_copied
+        assert decoded.terminal.discord_url == "https://discord.gg/Ed6syctmqG"
+        assert decoded.terminal.primecode_url == "https://getprimecode.pages.dev"
+        assert decoded.terminal.downloads.len() == 2
+        assert decoded.terminal.downloads[0].key == "fsh"
+        assert decoded.terminal.downloads[0].zip_url == "https://github.com/projectvantaz/fshRoot/archive/refs/heads/main.zip"
+        assert decoded.terminal.downloads[1].key == "obnoxia"
+        assert decoded.terminal.downloads[1].zip_url == "https://github.com/projectvantaz/obnoxia/archive/refs/heads/main.zip"
+
+        for i in 0u64..decoded.videos.len() {
+            let rel: str = decoded.videos[i].src.clone()
+            let abs_path: str = "public${rel}"
+            assert std.sys.Fs.exists(abs_path)?
+            assert std.sys.Fs.read(abs_path)?.len() > 0u64
+        }
+        assert std.sys.Fs.exists("public/download/fshroot/fsh.apk")?
+        assert std.sys.Fs.read("public/download/fshroot/fsh.apk")?.len() == report.apk_bytes
+    }
+}
+
+test "http server routes, ranges, redirects and isolation" {
+    provide { std.sys.Host, VantaApp } {
+        let _ = build_site(".")?
+
+        let home = http.call_req(http.TestReq.get("/"), http.Config {})
+        assert home.status == 200u16
+        assert http.TestRes.body_text(home)?.contains("Professional APK modder of 1 year.")
+        if http.TestRes.header(home, "Content-Type") is .Some(ct) {
+            assert ct.contains("text/html")
+        }
+
+        let dl_direct = http.call_req(http.TestReq.get("/download/fshroot/"), http.Config {})
+        assert dl_direct.status == 200u16
+        let dl_body = http.TestRes.body_text(dl_direct)?
+        assert dl_body.contains("Download fsh.apk")
+        assert !dl_body.contains("/assets/main.js")
+
+        let dl_no_slash = http.call_req(http.TestReq.get("/download/fshroot"), http.Config {})
+        assert dl_no_slash.status == 308u16
+        if http.TestRes.header(dl_no_slash, "Location") is .Some(loc) {
+            assert loc.ends_with("/download/fshroot/")
+        }
+
+        let apk_range = http.call_req(http.TestReq.get("/download/fshroot/fsh.apk").header("Range", "bytes=0-1023"), http.Config {})
+        assert apk_range.status == 206u16
+        assert apk_range.body.len() == 1024u64
+        if http.TestRes.header(apk_range, "Content-Disposition") is .Some(cd) {
+            assert cd.contains("attachment")
+        }
+        if http.TestRes.header(apk_range, "Content-Range") is .Some(cr) {
+            assert cr.starts_with("bytes 0-1023/")
+        }
+
+        let vid_range = http.call_req(http.TestReq.get("/videos/scene-01.mp4").header("Range", "bytes=0-99"), http.Config {})
+        assert vid_range.status == 206u16
+        assert vid_range.body.len() == 100u64
+        if http.TestRes.header(vid_range, "Content-Type") is .Some(vct) {
+            assert vct.contains("video/")
+        }
+
+        let vid_head = http.call_req(http.TestReq.head("/videos/scene-01.mp4"), http.Config {})
+        assert vid_head.status == 200u16
+
+        assert http.call_req(http.TestReq.get("/assets/main.css"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/assets/main.js"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/assets/player-core.js"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/assets/site-data.js"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/assets/terminal-core.js"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/assets/terminal.js"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/assets/name-glitch.js"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/favicon.svg"), http.Config {}).status == 200u16
+
+        assert !dl_body.contains("terminal-core")
+        assert !dl_body.contains("name-glitch")
+
+        let api = http.call_req(http.TestReq.get("/api/site"), http.Config {})
+        assert api.status == 200u16
+        let from_api: SiteData = std.json.decode(http.TestRes.body_text(api)?)?
+        assert from_api.projects.len() == 2
+        assert from_api.terminal.discord_url == "https://discord.gg/Ed6syctmqG"
+        assert from_api.terminal.downloads.len() == 2
+
+        assert http.call_req(http.TestReq.get("/api/health"), http.Config {}).status == 200u16
+        assert http.call_req(http.TestReq.get("/does-not-exist"), http.Config {}).status == 404u16
+        assert http.call_req(http.TestReq.post("/"), http.Config {}).status == 405u16
+        assert http.call_req(http.TestReq.get("/%2e%2e/package.blood"), http.Config {}).status != 200u16
+    }
+}
