@@ -16,6 +16,12 @@
   --font-sans: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
   --fade-ms: 1600ms;
+  --scene-tone: #b4b4bc;
+  --cursor-x: 50%;
+  --cursor-y: 50%;
+  --scroll-shift: 0px;
+  --scroll-progress: 0;
+  --audio-energy: 0;
 }
 
 *,
@@ -43,6 +49,21 @@ body {
   min-height: 100svh;
   line-height: 1.5;
   position: relative;
+}
+
+/* Scroll progress hairline */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 50;
+  pointer-events: none;
+  transform: scaleX(var(--scroll-progress));
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.85));
 }
 
 ::selection {
@@ -87,11 +108,40 @@ input {
 
 .bg-fallback {
   position: absolute;
-  inset: 0;
+  inset: -4%;
+  transform: translate3d(0, calc(var(--scroll-shift) * -0.14), 0);
   background:
     radial-gradient(ellipse 70% 60% at 25% 20%, rgba(90, 90, 104, 0.22), transparent 70%),
     radial-gradient(ellipse 60% 50% at 85% 85%, rgba(70, 70, 80, 0.18), transparent 70%),
     #08080b;
+}
+
+/* Cursor spotlight + per-scene monochrome tonal drift */
+.bg-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(460px circle at calc(var(--cursor-x) + 4vw) calc(var(--cursor-y) + 4vh), rgba(255, 255, 255, 0.075), transparent 70%);
+  transition: opacity 0.6s ease;
+}
+
+body.pointer-active .bg-stage::before {
+  opacity: 1;
+}
+
+.bg-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background-color: var(--scene-tone);
+  mix-blend-mode: soft-light;
+  opacity: 0.14;
+  transition: background-color 1.6s ease;
 }
 
 .bg-video {
@@ -159,8 +209,9 @@ body:not(.reduced-motion) .bg-ambient {
 
 .bg-grain {
   position: absolute;
-  inset: 0;
+  inset: -4%;
   z-index: 5;
+  transform: translate3d(0, calc(var(--scroll-shift) * 0.3), 0);
   opacity: 0.032;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 160px 160px;
@@ -181,17 +232,276 @@ body:not(.reduced-motion) .bg-ambient {
   padding-bottom: 128px;
 }
 
+/* ---------- Boot veil: 3D loading window & entry choreography ---------- */
+
+@keyframes bootHover {
+  0%, 100% { transform: translate3d(0, -6px, 0); }
+  50% { transform: translate3d(0, 6px, 0); }
+}
+
+.boot-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  perspective: 1150px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 66% 52% at 50% 45%, rgba(52, 52, 64, 0.26), transparent 72%),
+    radial-gradient(ellipse 40% 40% at 50% 90%, rgba(255, 255, 255, 0.045), transparent 70%),
+    #060608;
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 0.9s cubic-bezier(0.76, 0, 0.24, 1), opacity 0.45s ease 0.55s;
+}
+
+.boot-veil::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  transform: rotateX(64deg) translateY(16%);
+  mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, transparent 62%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, transparent 62%);
+  opacity: 0.75;
+}
+
+body.is-ready .boot-veil {
+  clip-path: inset(0 0 100% 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-rig {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: bootHover 6s ease-in-out infinite;
+}
+
+.boot-window {
+  --boot-rx: -8deg;
+  --boot-ry: 13deg;
+  position: relative;
+  width: min(364px, calc(100% - 44px));
+  transform-style: preserve-3d;
+  transform: rotateX(var(--boot-rx)) rotateY(var(--boot-ry));
+  transition: transform 0.16s linear, opacity 0.45s ease;
+}
+
+.boot-window::before,
+.boot-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  pointer-events: none;
+}
+
+/* Back plate and mid-slab give the glass window physical depth when rotated */
+.boot-window::before {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(14, 14, 19, 0.62);
+  box-shadow: 0 46px 90px rgba(0, 0, 0, 0.7);
+  transform: translateZ(-30px);
+}
+
+.boot-window::after {
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  transform: translateZ(-15px);
+}
+
+.boot-panel {
+  position: relative;
+  border-radius: 22px;
+  padding: 0 24px 24px;
+  background: linear-gradient(155deg, rgba(34, 34, 42, 0.62), rgba(14, 14, 19, 0.58));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 36px rgba(255, 255, 255, 0.03),
+    0 0 50px rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transform: translateZ(8px);
+  transform-style: preserve-3d;
+}
+
+.boot-chrome {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 -24px 20px;
+  padding: 11px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  border-radius: 22px 22px 0 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: var(--ink-dim);
+}
+
+.boot-chrome i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.boot-chrome i:first-child { background: rgba(255, 255, 255, 0.72); }
+.boot-chrome span { margin-left: auto; }
+
+.boot-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  transform-style: preserve-3d;
+}
+
+.boot-mark {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  transform: translateZ(26px);
+}
+
+.boot-mark::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 20px;
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  animation: slowSpin 7s linear infinite;
+}
+
+.boot-mark span {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 25px;
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  color: #f4f4f6;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 36px rgba(255, 255, 255, 0.1);
+}
+
+.boot-title {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.44em;
+  padding-left: 0.44em;
+  color: rgba(244, 244, 246, 0.94);
+  transform: translateZ(20px);
+}
+
+.boot-track {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  margin-top: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  transform: translateZ(16px);
+}
+
+.boot-track span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.45), #ffffff);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.75);
+  transition: width 0.12s linear;
+}
+
+.boot-meta {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--ink-muted);
+  transform: translateZ(12px);
+}
+
+.boot-log {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+  transform: translateZ(14px);
+}
+
+.boot-log span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.16;
+  transform: translateX(-5px);
+  transition: opacity 0.25s ease, transform 0.25s var(--ease-out);
+}
+
+.boot-log span::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.boot-log span.is-on {
+  opacity: 0.88;
+  transform: none;
+}
+
+body.is-ready .boot-window {
+  transform: rotateX(0deg) rotateY(0deg) translateZ(80px) scale(1.04);
+  opacity: 0;
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+
 [data-reveal] {
   opacity: 0;
-  transform: translate3d(0, 22px, 0);
+  transform: translate3d(0, 26px, 0) scale(0.985);
 }
 
 body.is-ready [data-reveal] {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0) scale(1);
   transition:
-    opacity 0.95s var(--ease-out) calc(var(--reveal-order, 0) * 75ms),
-    transform 0.95s var(--ease-out) calc(var(--reveal-order, 0) * 75ms);
+    opacity 0.85s var(--ease-out) calc(var(--reveal-order, 0) * 80ms),
+    transform 0.9s var(--ease-out) calc(var(--reveal-order, 0) * 80ms);
+}
+
+/* Release the reveal transition so 3D pointer tilt tracks input with zero lag */
+body.reveal-done [data-reveal] {
+  transition: none;
+}
+
+.site-shell {
+  transition: transform 0.9s var(--ease-out);
+}
+
+body.is-loading .site-shell {
+  transform: scale(0.985);
 }
 
 /* ---------- Top bar & clock ---------- */
@@ -319,14 +629,30 @@ body:not(.reduced-motion) .clock-status-dot {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.07),
     0 30px 90px rgba(0, 0, 0, 0.42);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.glass-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  overflow: hidden;
+  pointer-events: none;
 }
 
 .hero {
   padding: clamp(28px, 5vw, 52px) clamp(24px, 5.4vw, 56px) clamp(26px, 4vw, 40px);
 }
+
+.hero .hero-edge { transform: translateZ(0.5px); }
+.hero .hero-head { transform: translateZ(18px); pointer-events: none; }
+.hero .hero-name { transform: translateZ(28px); pointer-events: none; }
+.hero .hero-desc { transform: translateZ(14px); pointer-events: none; }
+.hero .hero-rule { transform: translateZ(8px); }
 
 .hero-edge {
   position: absolute;
@@ -526,6 +852,8 @@ body:not(.reduced-motion) .monogram-ring {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(16px, 2.4vw, 24px);
+  perspective: 1100px;
+  perspective-origin: 50% 40%;
 }
 
 .project-card {
@@ -539,29 +867,42 @@ body:not(.reduced-motion) .monogram-ring {
   background: linear-gradient(160deg, rgba(24, 24, 30, 0.36) 0%, rgba(12, 12, 16, 0.3) 100%);
   border: 1px solid var(--glass-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 50px rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  overflow: hidden;
-  isolation: isolate;
+  transform-style: preserve-3d;
+  will-change: transform;
   transition:
-    transform 0.45s var(--ease-out),
     border-color 0.35s ease,
     box-shadow 0.45s var(--ease-out),
     background 0.35s ease;
+}
+
+/* Backdrop blur on a child keeps the card's own transform-style: preserve-3d intact. */
+.project-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
 }
 
 .card-sheen {
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
+  transform: translateZ(0.5px);
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(360px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.085), transparent 65%);
+  background:
+    radial-gradient(170px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.135), transparent 62%),
+    radial-gradient(420px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.065), transparent 70%);
   transition: opacity 0.4s ease;
 }
 
-.project-card:hover {
-  transform: translate3d(0, -6px, 0);
+.project-card:hover,
+.project-card.is-tilting {
   border-color: var(--glass-border-hover);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
@@ -569,7 +910,55 @@ body:not(.reduced-motion) .monogram-ring {
     0 0 40px rgba(255, 255, 255, 0.04);
 }
 
-.project-card:hover .card-sheen {
+body:not(.tilt-ready) .project-card:hover {
+  transform: translate3d(0, -6px, 0);
+}
+
+.project-card .card-top,
+.project-card .project-desc,
+.project-card .card-footer {
+  pointer-events: none;
+}
+
+.project-card .card-top { transform: translateZ(30px); }
+.project-card .project-title { transform: translateZ(24px); pointer-events: none; }
+.project-card .project-title .project-link { pointer-events: auto; }
+.project-card .project-desc { transform: translateZ(14px); }
+.project-card .card-footer { transform: translateZ(20px); }
+
+/* Audio-reactive edge bloom while music is audible and a card is engaged */
+.project-card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 0 34px rgba(255, 255, 255, 0.24), inset 0 0 26px rgba(255, 255, 255, 0.09);
+  transition: opacity 0.12s linear;
+}
+
+body.audio-live .project-card.is-tilting::after {
+  opacity: calc(var(--audio-energy) * 0.85);
+}
+
+/* Magnetic control lift */
+body.tilt-ready .terminal-chip,
+body.tilt-ready .icon-btn,
+body.tilt-ready .music-toggle,
+body.tilt-ready .terminal-run-btn {
+  will-change: transform;
+}
+
+body.tilt-ready .terminal-chip.is-magnetic,
+body.tilt-ready .icon-btn.is-magnetic,
+body.tilt-ready .music-toggle.is-magnetic,
+body.tilt-ready .terminal-run-btn.is-magnetic {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.project-card:hover .card-sheen,
+.project-card.is-tilting .card-sheen {
   opacity: 1;
 }
 
@@ -1509,8 +1898,35 @@ body.audio-live:not(.reduced-motion) .music-toggle.is-on .eq-bars i:nth-child(4)
     transition: opacity 0.35s linear !important;
   }
 
-  .project-card:hover {
-    transform: none;
+  .project-card,
+  .project-card:hover,
+  .hero.glass-panel,
+  .terminal-chip,
+  .icon-btn,
+  .music-toggle,
+  .terminal-run-btn {
+    transform: none !important;
+  }
+
+  .bg-fallback,
+  .bg-grain {
+    transform: none !important;
+  }
+
+  .bg-stage::before {
+    opacity: 0 !important;
+  }
+
+  .project-card::after {
+    opacity: 0 !important;
+  }
+
+  .boot-veil {
+    display: none !important;
+  }
+
+  .site-shell {
+    transform: none !important;
   }
 
   .hero-name-caret {

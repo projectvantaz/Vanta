@@ -102,6 +102,10 @@
 
     var ctx = null;
     var masterGain = null;
+    var analyser = null;
+    var freqData = null;
+    var lastEnergy = 0;
+    var lastEnergyAt = 0;
     var layerGains = [null, null];
     var sourceNodes = [null, null];
     var webAudio = false;
@@ -190,8 +194,12 @@
       try {
         var nextCtx = new AC();
         var nextMaster = nextCtx.createGain();
+        var nextAnalyser = nextCtx.createAnalyser();
+        nextAnalyser.fftSize = 64;
+        nextAnalyser.smoothingTimeConstant = 0.8;
         nextMaster.gain.value = 0;
-        nextMaster.connect(nextCtx.destination);
+        nextMaster.connect(nextAnalyser);
+        nextAnalyser.connect(nextCtx.destination);
 
         var nextSources = [
           nextCtx.createMediaElementSource(videoA),
@@ -206,6 +214,8 @@
 
         ctx = nextCtx;
         masterGain = nextMaster;
+        analyser = nextAnalyser;
+        freqData = new Uint8Array(nextAnalyser.frequencyBinCount);
         sourceNodes = nextSources;
         layerGains = nextLayerGains;
         webAudio = true;
@@ -223,6 +233,8 @@
         webAudio = false;
         ctx = null;
         masterGain = null;
+        analyser = null;
+        freqData = null;
         layerGains = [null, null];
         sourceNodes = [null, null];
         for (var k = 0; k < 2; k++) layers[k].muted = true;
@@ -275,10 +287,18 @@
       return 0;
     }
 
+    var SCENE_TONES = ['#8f9db3', '#b4b4bc', '#c2ab96'];
+
+    function applySceneTone(track) {
+      var idx = trackIndexInSources(track) % SCENE_TONES.length;
+      document.documentElement.style.setProperty('--scene-tone', SCENE_TONES[idx]);
+    }
+
     function renderSceneReadout() {
       if (sceneCountEl) {
         sceneCountEl.textContent = Core.pad2(trackIndexInSources(currentTrack) + 1) + ' / ' + Core.pad2(SOURCES.length);
       }
+      applySceneTone(currentTrack);
     }
 
     function setProgressBar(p) {
@@ -504,10 +524,26 @@
       }
     }
 
-    /* Per-frame work: crossfade fallback envelopes + scene timer. */
+    /* Per-frame work: crossfade fallback envelopes, scene timer, audio-reactive glow. */
     function tick(nowMs) {
       lastFrameMs = nowMs;
       syncSceneTimer(nowMs);
+
+      if (analyser && freqData && isEffectivelyAudible() && nowMs - lastEnergyAt > 32) {
+        lastEnergyAt = nowMs;
+        analyser.getByteFrequencyData(freqData);
+        var sum = 0;
+        var bins = Math.min(12, freqData.length);
+        for (var b = 0; b < bins; b++) sum += freqData[b];
+        var energy = Core.clamp((sum / (bins * 255)) * 1.9, 0, 1);
+        if (Math.abs(energy - lastEnergy) > 0.015) {
+          lastEnergy = energy;
+          document.documentElement.style.setProperty('--audio-energy', energy.toFixed(3));
+        }
+      } else if (!isEffectivelyAudible() && lastEnergy !== 0) {
+        lastEnergy = 0;
+        document.documentElement.style.setProperty('--audio-energy', '0');
+      }
 
       if (transitioning && !webAudio && transitionFrom >= 0 && transitionTo >= 0) {
         var t = Core.clamp((nowMs - fadeStartMs) / Math.max(1, fadeDurationMs), 0, 1);
@@ -692,6 +728,7 @@
       if (reducedMotion) {
         sceneElapsedMs = 0;
         setProgressBar(0);
+        resetAllTilt();
       }
     }
     if (motionQuery) {
@@ -702,22 +739,241 @@
       }
     }
 
-    /* ---------- Card cursor spotlight ---------- */
+    /* ---------- 3D surfaces, magnetic controls, cursor spotlight & scroll depth ---------- */
 
-    var cards = document.querySelectorAll('.project-card');
-    for (var c = 0; c < cards.length; c++) {
-      (function (card) {
-        card.addEventListener('pointermove', function (ev) {
-          if (reducedMotion) return;
-          var rect = card.getBoundingClientRect();
-          if (!rect.width || !rect.height) return;
-          var mx = ((ev.clientX - rect.left) / rect.width) * 100;
-          var my = ((ev.clientY - rect.top) / rect.height) * 100;
-          card.style.setProperty('--mx', mx.toFixed(2) + '%');
-          card.style.setProperty('--my', my.toFixed(2) + '%');
-        }, { passive: true });
-      })(cards[c]);
+    var rootStyle = document.documentElement.style;
+    var tiltState = [];
+    var magState = [];
+    var tiltRaf = 0;
+    var canTilt = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+
+    function measureBox(el) {
+      var rect = el.getBoundingClientRect();
+      return {
+        left: rect.left + window.scrollX,
+        top: rect.top + window.scrollY,
+        width: el.offsetWidth || rect.width,
+        height: el.offsetHeight || rect.height
+      };
     }
+
+    function renderPointerPhysics() {
+      var active = false;
+      for (var i = 0; i < tiltState.length; i++) {
+        var s = tiltState[i];
+        s.rx += (s.trx - s.rx) * 0.16;
+        s.ry += (s.tryY - s.ry) * 0.16;
+        s.lift += (s.tlift - s.lift) * 0.16;
+        if (Math.abs(s.trx - s.rx) > 0.01 || Math.abs(s.tryY - s.ry) > 0.01 || Math.abs(s.tlift - s.lift) > 0.05) {
+          active = true;
+        } else {
+          s.rx = s.trx;
+          s.ry = s.tryY;
+          s.lift = s.tlift;
+        }
+        if (s.hovered || s.rx !== 0 || s.ry !== 0 || s.lift !== 0) {
+          s.el.style.transform = 'rotateX(' + s.rx.toFixed(3) + 'deg) rotateY(' + s.ry.toFixed(3) + 'deg) translate3d(0,' + s.lift.toFixed(2) + 'px,0)';
+        } else {
+          s.el.style.transform = '';
+        }
+      }
+      for (var j = 0; j < magState.length; j++) {
+        var m = magState[j];
+        m.x += (m.tx - m.x) * 0.22;
+        m.y += (m.ty - m.y) * 0.22;
+        m.scale += (m.tscale - m.scale) * 0.28;
+        if (Math.abs(m.tx - m.x) > 0.03 || Math.abs(m.ty - m.y) > 0.03 || Math.abs(m.tscale - m.scale) > 0.002) {
+          active = true;
+        } else {
+          m.x = m.tx;
+          m.y = m.ty;
+          m.scale = m.tscale;
+        }
+        if (m.hovered || m.x !== 0 || m.y !== 0 || m.scale !== 1) {
+          m.el.style.transform = 'translate3d(' + m.x.toFixed(2) + 'px,' + m.y.toFixed(2) + 'px,0) scale(' + m.scale.toFixed(3) + ')';
+        } else {
+          m.el.style.transform = '';
+        }
+      }
+      tiltRaf = active ? window.requestAnimationFrame(renderPointerPhysics) : 0;
+    }
+
+    function kickTilt() {
+      if (!tiltRaf) tiltRaf = window.requestAnimationFrame(renderPointerPhysics);
+    }
+
+    function resetAllTilt() {
+      for (var i = 0; i < tiltState.length; i++) {
+        var s = tiltState[i];
+        s.hovered = false;
+        s.trx = 0;
+        s.tryY = 0;
+        s.tlift = 0;
+        s.base = null;
+        s.el.classList.remove('is-tilting');
+      }
+      for (var j = 0; j < magState.length; j++) {
+        var m = magState[j];
+        m.hovered = false;
+        m.tx = 0;
+        m.ty = 0;
+        m.tscale = 1;
+        m.base = null;
+        m.el.classList.remove('is-magnetic');
+      }
+      kickTilt();
+    }
+
+    if (canTilt && !reducedMotion) {
+      document.body.classList.add('tilt-ready');
+      var tiltTargets = [
+        { selector: '.project-card', max: 11, lift: -6 },
+        { selector: '.hero.glass-panel', max: 5, lift: -3 }
+      ];
+      for (var t = 0; t < tiltTargets.length; t++) {
+        var spec = tiltTargets[t];
+        var elements = document.querySelectorAll(spec.selector);
+        for (var c = 0; c < elements.length; c++) {
+          (function (el, max, lift) {
+            var s = { el: el, rx: 0, ry: 0, lift: 0, trx: 0, tryY: 0, tlift: 0, hovered: false, base: null };
+            tiltState.push(s);
+
+            el.addEventListener('pointerenter', function () {
+              if (reducedMotion) return;
+              s.base = measureBox(el);
+              s.hovered = true;
+              s.tlift = lift;
+              el.classList.add('is-tilting');
+              kickTilt();
+            });
+
+            el.addEventListener('pointermove', function (ev) {
+              if (reducedMotion) return;
+              if (!s.base) s.base = measureBox(el);
+              var w = s.base.width;
+              var h = s.base.height;
+              if (!w || !h) return;
+              var nx = (ev.clientX - (s.base.left - window.scrollX)) / w;
+              var ny = (ev.clientY - (s.base.top - window.scrollY)) / h;
+              if (el.classList.contains('project-card')) {
+                var mx = Math.max(0, Math.min(1, nx)) * 100;
+                var my = Math.max(0, Math.min(1, ny)) * 100;
+                el.style.setProperty('--mx', mx.toFixed(2) + '%');
+                el.style.setProperty('--my', my.toFixed(2) + '%');
+              }
+              s.trx = (0.5 - Math.max(0, Math.min(1, ny))) * 2 * max;
+              s.tryY = (Math.max(0, Math.min(1, nx)) - 0.5) * 2 * max;
+              s.hovered = true;
+              s.tlift = lift;
+              el.classList.add('is-tilting');
+              kickTilt();
+            }, { passive: true });
+
+            function leave() {
+              s.hovered = false;
+              s.trx = 0;
+              s.tryY = 0;
+              s.tlift = 0;
+              s.base = null;
+              el.classList.remove('is-tilting');
+              kickTilt();
+            }
+
+            el.addEventListener('pointerleave', leave);
+            el.addEventListener('pointercancel', leave);
+          })(elements[c], spec.max, spec.lift);
+        }
+      }
+
+      var magnetics = document.querySelectorAll('.terminal-chip, .icon-btn, .music-toggle, .terminal-run-btn');
+      for (var k = 0; k < magnetics.length; k++) {
+        (function (el) {
+          var m = { el: el, x: 0, y: 0, tx: 0, ty: 0, scale: 1, tscale: 1, hovered: false, base: null };
+          magState.push(m);
+
+          el.addEventListener('pointerenter', function () {
+            if (reducedMotion) return;
+            m.base = measureBox(el);
+            m.hovered = true;
+            el.classList.add('is-magnetic');
+            kickTilt();
+          });
+
+          el.addEventListener('pointermove', function (ev) {
+            if (reducedMotion) return;
+            if (!m.base) m.base = measureBox(el);
+            if (!m.base.width || !m.base.height) return;
+            var nx = (ev.clientX - (m.base.left - window.scrollX)) / m.base.width - 0.5;
+            var ny = (ev.clientY - (m.base.top - window.scrollY)) / m.base.height - 0.5;
+            m.tx = Math.max(-1, Math.min(1, nx * 2)) * 7;
+            m.ty = Math.max(-1, Math.min(1, ny * 2)) * 5;
+            m.hovered = true;
+            el.classList.add('is-magnetic');
+            kickTilt();
+          }, { passive: true });
+
+          function release() {
+            m.hovered = false;
+            m.tx = 0;
+            m.ty = 0;
+            m.tscale = 1;
+            m.base = null;
+            el.classList.remove('is-magnetic');
+            kickTilt();
+          }
+
+          el.addEventListener('pointerdown', function () {
+            m.tscale = 0.95;
+            kickTilt();
+          });
+          el.addEventListener('pointerup', function () { m.tscale = 1; kickTilt(); });
+          el.addEventListener('pointerleave', release);
+          el.addEventListener('pointercancel', release);
+        })(magnetics[k]);
+      }
+
+      window.addEventListener('blur', resetAllTilt);
+    }
+
+    /* Cursor spotlight across the fixed background stage */
+    var pointerRaf = 0;
+    var pointerX = 0;
+    var pointerY = 0;
+    window.addEventListener('pointermove', function (ev) {
+      if (reducedMotion) return;
+      pointerX = ev.clientX;
+      pointerY = ev.clientY;
+      document.body.classList.add('pointer-active');
+      if (!pointerRaf) {
+        pointerRaf = window.requestAnimationFrame(function () {
+          pointerRaf = 0;
+          rootStyle.setProperty('--cursor-x', pointerX.toFixed(1) + 'px');
+          rootStyle.setProperty('--cursor-y', pointerY.toFixed(1) + 'px');
+        });
+      }
+    }, { passive: true });
+
+    document.addEventListener('pointerleave', function () {
+      document.body.classList.remove('pointer-active');
+    });
+    window.addEventListener('blur', function () {
+      document.body.classList.remove('pointer-active');
+    });
+
+    /* Scroll-linked parallax + top progress hairline */
+    var scrollRaf = 0;
+    function renderScroll() {
+      scrollRaf = 0;
+      var y = window.scrollY || window.pageYOffset || 0;
+      var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      rootStyle.setProperty('--scroll-progress', Core.clamp(y / maxScroll, 0, 1).toFixed(4));
+      rootStyle.setProperty('--scroll-shift', Core.clamp(y, 0, 240).toFixed(1) + 'px');
+    }
+    window.addEventListener('scroll', function () {
+      if (!scrollRaf) scrollRaf = window.requestAnimationFrame(renderScroll);
+    }, { passive: true });
+    window.addEventListener('resize', renderScroll, { passive: true });
+    renderScroll();
 
     /* ---------- Initial video & graph state ---------- */
 
@@ -763,19 +1019,99 @@
 
     window.requestAnimationFrame(tick);
 
-    /* ---------- Reveal choreography ---------- */
+    /* ---------- Boot sequence & reveal choreography ---------- */
 
+    /* Blood's html template leaves style="" interpolations empty; assign stagger from data. */
+    var staggered = document.querySelectorAll('[data-reveal-order]');
+    for (var st = 0; st < staggered.length; st++) {
+      staggered[st].style.setProperty('--reveal-order', staggered[st].getAttribute('data-reveal-order'));
+    }
+
+    var bootVeil = document.getElementById('bootVeil');
+    var bootWindow = document.getElementById('bootWindow');
+    var bootBar = document.getElementById('bootBar');
+    var bootPct = document.getElementById('bootPct');
+    var bootStatus = document.getElementById('bootStatus');
+    var bootLines = document.querySelectorAll('[data-boot-line]');
+    var bootStages = ['INITIALIZING', 'MOUNTING', 'LINKING', 'SYSTEM READY'];
     var revealed = false;
+
+    /* Pointer-reactive 3D loading window */
+    var bootRx = -8;
+    var bootRy = 13;
+    var bootTrx = -8;
+    var bootTry = 13;
+    var bootRaf = 0;
+
+    function renderBootTilt() {
+      if (revealed || !bootWindow) { bootRaf = 0; return; }
+      bootRx += (bootTrx - bootRx) * 0.14;
+      bootRy += (bootTry - bootRy) * 0.14;
+      bootWindow.style.setProperty('--boot-rx', bootRx.toFixed(2) + 'deg');
+      bootWindow.style.setProperty('--boot-ry', bootRy.toFixed(2) + 'deg');
+      if (Math.abs(bootTrx - bootRx) > 0.02 || Math.abs(bootTry - bootRy) > 0.02) {
+        bootRaf = window.requestAnimationFrame(renderBootTilt);
+      } else {
+        bootRaf = 0;
+      }
+    }
+
+    function onBootPointer(ev) {
+      if (revealed || reducedMotion || !bootWindow) return;
+      var nx = ev.clientX / Math.max(1, window.innerWidth) - 0.5;
+      var ny = ev.clientY / Math.max(1, window.innerHeight) - 0.5;
+      bootTrx = -8 - ny * 18;
+      bootTry = 13 + nx * 24;
+      if (!bootRaf) bootRaf = window.requestAnimationFrame(renderBootTilt);
+    }
+
+    function setBootProgress(p) {
+      var pct = Math.round(Core.clamp(p, 0, 1) * 100);
+      if (bootBar) bootBar.style.width = pct + '%';
+      if (bootPct) bootPct.textContent = (pct < 10 ? '0' : '') + pct + '%';
+      var step = pct < 25 ? 0 : pct < 55 ? 1 : pct < 85 ? 2 : 3;
+      for (var i = 0; i < bootLines.length; i++) {
+        bootLines[i].classList.toggle('is-on', i <= step);
+      }
+      if (bootStatus) bootStatus.textContent = bootStages[step];
+    }
+
     function reveal() {
       if (revealed) return;
       revealed = true;
+      window.removeEventListener('pointermove', onBootPointer);
+      setBootProgress(1);
       document.body.classList.remove('is-loading');
       document.body.classList.add('is-ready');
+      window.setTimeout(function () {
+        document.body.classList.add('reveal-done');
+      }, 1550);
+      if (bootVeil) {
+        window.setTimeout(function () {
+          if (bootVeil.parentNode) bootVeil.parentNode.removeChild(bootVeil);
+        }, 1300);
+      }
     }
-    window.requestAnimationFrame(function () {
-      window.requestAnimationFrame(reveal);
-    });
-    window.setTimeout(reveal, 180);
+
+    if (reducedMotion) {
+      setBootProgress(1);
+      window.requestAnimationFrame(function () { window.requestAnimationFrame(reveal); });
+    } else {
+      window.addEventListener('pointermove', onBootPointer, { passive: true });
+      var bootStart = performance.now();
+      var BOOT_MS = 1050;
+      function bootTick(now) {
+        var p = Core.clamp((now - bootStart) / BOOT_MS, 0, 1);
+        setBootProgress(Core.easeInOutCubic(p));
+        if (p < 1) {
+          window.requestAnimationFrame(bootTick);
+        } else {
+          window.setTimeout(reveal, 180);
+        }
+      }
+      window.requestAnimationFrame(bootTick);
+      window.setTimeout(reveal, 1900);
+    }
 
     /* ---------- Inspection / test API (non-visual) ---------- */
 

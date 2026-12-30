@@ -48,6 +48,10 @@ test "build_site writes independent pages, hashed assets and valid manifest" {
         assert index_html.contains("/assets/terminal-core.js?v=")
         assert index_html.contains("/assets/terminal.js?v=")
         assert index_html.contains("/assets/name-glitch.js?v=")
+        assert index_html.contains("id=\"bootVeil\"")
+        assert index_html.contains("id=\"bootWindow\"")
+        assert index_html.contains("data-reveal-order=\"05\"")
+        assert index_html.contains("data-reveal-order=\"06\"")
         assert index_html.contains("</main>\n\n    <section class=\"terminal-section\" id=\"terminalSection\"")
 
         let dl_html: str = std.sys.Fs.read_text("public/download/fshroot/index.html")?

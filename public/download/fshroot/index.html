@@ -10,8 +10,20 @@
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0%, #1a1a20 0%, #09090b 60%); color: #f4f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
-    .card { width: min(480px, 100%); padding: 36px 32px; border-radius: 24px; background: rgba(24, 24, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+    body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 0%, #1a1a20 0%, #09090b 60%); color: #f4f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; perspective: 1100px; }
+    .card { --mx: 50%; --my: 0%; position: relative; width: min(480px, 100%); padding: 36px 32px; border-radius: 24px; background: rgba(24, 24, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); transform-style: preserve-3d; will-change: transform; transition: border-color 0.35s ease, box-shadow 0.35s ease; }
+    .card::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); pointer-events: none; }
+    .card::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; background: radial-gradient(200px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.13), transparent 68%); transition: opacity 0.4s ease; }
+    .card:hover, .card.is-tilting { border-color: rgba(255, 255, 255, 0.24); box-shadow: 0 40px 100px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+    .card:hover::after, .card.is-tilting::after { opacity: 1; }
+    .card .tag { transform: translateZ(22px); }
+    .card h1 { transform: translateZ(30px); }
+    .card p { transform: translateZ(14px); }
+    .card .meta { transform: translateZ(18px); }
+    .card .dl { transform: translateZ(26px); }
+    .card .note { transform: translateZ(10px); }
+    .card .row { transform: translateZ(16px); }
+    @media (prefers-reduced-motion: reduce) { .card { transform: none !important; } }
     .tag { display: inline-block; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #a1a1aa; margin-bottom: 14px; }
     h1 { margin: 0 0 10px; font-size: 32px; letter-spacing: -0.03em; font-weight: 650; }
     p { margin: 0 0 24px; color: #b4b4bc; line-height: 1.6; font-size: 14.5px; }
@@ -39,5 +51,50 @@
       <a href="/">← Vanta's Profile</a>
     </div>
   </main>
+  <script>
+    (function () {
+      var fine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!fine || reduced) return;
+      var card = document.querySelector('.card');
+      if (!card) return;
+      var rx = 0, ry = 0, lift = 0, trx = 0, tryY = 0, tlift = 0, base = null, raf = 0;
+      var MAX = 10;
+      function frame() {
+        rx += (trx - rx) * 0.16;
+        ry += (tryY - ry) * 0.16;
+        lift += (tlift - lift) * 0.16;
+        var active = Math.abs(trx - rx) > 0.01 || Math.abs(tryY - ry) > 0.01 || Math.abs(tlift - lift) > 0.05;
+        if (!active) { rx = trx; ry = tryY; lift = tlift; }
+        card.style.transform = 'rotateX(' + rx.toFixed(3) + 'deg) rotateY(' + ry.toFixed(3) + 'deg) translate3d(0,' + lift.toFixed(2) + 'px,0)';
+        raf = active ? window.requestAnimationFrame(frame) : 0;
+      }
+      function kick() { if (!raf) raf = window.requestAnimationFrame(frame); }
+      function measure() {
+        var r = card.getBoundingClientRect();
+        base = { left: r.left + window.scrollX, top: r.top + window.scrollY, width: card.offsetWidth || r.width, height: card.offsetHeight || r.height };
+      }
+      card.addEventListener('pointerenter', function () { measure(); tlift = -6; card.classList.add('is-tilting'); kick(); });
+      card.addEventListener('pointermove', function (ev) {
+        if (!base) measure();
+        if (!base.width || !base.height) return;
+        var nx = (ev.clientX - (base.left - window.scrollX)) / base.width;
+        var ny = (ev.clientY - (base.top - window.scrollY)) / base.height;
+        var cx = Math.max(0, Math.min(1, nx));
+        var cy = Math.max(0, Math.min(1, ny));
+        card.style.setProperty('--mx', (cx * 100).toFixed(2) + '%');
+        card.style.setProperty('--my', (cy * 100).toFixed(2) + '%');
+        trx = (0.5 - cy) * 2 * MAX;
+        tryY = (cx - 0.5) * 2 * MAX;
+        tlift = -6;
+        card.classList.add('is-tilting');
+        kick();
+      }, { passive: true });
+      function leave() { trx = 0; tryY = 0; tlift = 0; base = null; card.classList.remove('is-tilting'); kick(); }
+      card.addEventListener('pointerleave', leave);
+      card.addEventListener('pointercancel', leave);
+      window.addEventListener('blur', leave);
+    })();
+  </script>
 </body>
 </html>
