@@ -10,35 +10,22 @@
   <meta property="og:type" content="website">
   <title>Vanta's Profile</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/assets/main.css?v=a7e2a354b49bbc37">
+  <link rel="stylesheet" href="/assets/main.css?v=0b884f0b53baedd0">
   <script defer src="/assets/site-data.js?v=2a2eff382df36ee4"></script>
   <script defer src="/assets/player-core.js?v=81ef784662ee64a8"></script>
   <script defer src="/assets/terminal-core.js?v=0c834420d2a8de28"></script>
-  <script defer src="/assets/main.js?v=8c71c3fa79e2f279"></script>
+  <script defer src="/assets/main.js?v=9bdb2b21e32f00d5"></script>
   <script defer src="/assets/name-glitch.js?v=579a81524fb666d5"></script>
   <script defer src="/assets/terminal.js?v=706ea752ff74be4b"></script>
+  <script defer src="/assets/shatter.js?v=342bc7efa3bd3d6c"></script>
 </head>
 <body class="is-loading">
-  <div class="boot-veil" id="bootVeil" aria-hidden="true">
-    <div class="boot-rig">
-      <div class="boot-window" id="bootWindow">
-        <div class="boot-panel">
-          <div class="boot-chrome"><i></i><i></i><i></i><span>vanta://boot</span></div>
-          <div class="boot-inner">
-            <div class="boot-mark"><span>V</span></div>
-            <div class="boot-title">VANTA</div>
-            <div class="boot-track"><span id="bootBar"></span></div>
-            <div class="boot-meta"><span id="bootStatus">INITIALIZING</span><span id="bootPct">00%</span></div>
-            <div class="boot-log">
-              <span data-boot-line="0">MOUNTING PROFILE</span>
-              <span data-boot-line="1">LINKING PROJECTS</span>
-              <span data-boot-line="2">STARTING TERMINAL</span>
-              <span data-boot-line="3">SYSTEM READY</span>
-            </div>
-          </div>
-        </div>
-      </div>
+  <div class="shatter-veil" id="shatterVeil" aria-hidden="true">
+    <div class="glass-pane" id="glassPane">
+      <span class="glass-hint" id="glassHint">CLICK TO SHATTER</span>
     </div>
+    <canvas class="shatter-canvas" id="shatterCanvas"></canvas>
+    <div class="glass-flash" id="glassFlash"></div>
   </div>
 
   <div class="bg-stage" aria-hidden="true">
@@ -198,6 +185,9 @@
         </div>
         <button type="button" class="icon-btn next-btn" id="nextSceneBtn" aria-label="Next background video" title="Next scene">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 8 7-8 7V5Z"/><path d="M18 5v14"/></svg>
+        </button>
+        <button type="button" class="icon-btn replay-btn" id="replayIntroBtn" aria-label="Replay glass shatter intro" title="Replay glass shatter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 9.5 9.5 3 12l6.5 2.5L12 21l2.5-6.5L21 12l-6.5-2.5L12 3Z"/></svg>
         </button>
       </div>
 

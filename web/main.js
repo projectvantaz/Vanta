@@ -1019,7 +1019,7 @@
 
     window.requestAnimationFrame(tick);
 
-    /* ---------- Boot sequence & reveal choreography ---------- */
+    /* ---------- Reveal choreography (driven by glass shatter intro) ---------- */
 
     /* Blood's html template leaves style="" interpolations empty; assign stagger from data. */
     var staggered = document.querySelectorAll('[data-reveal-order]');
@@ -1027,91 +1027,20 @@
       staggered[st].style.setProperty('--reveal-order', staggered[st].getAttribute('data-reveal-order'));
     }
 
-    var bootVeil = document.getElementById('bootVeil');
-    var bootWindow = document.getElementById('bootWindow');
-    var bootBar = document.getElementById('bootBar');
-    var bootPct = document.getElementById('bootPct');
-    var bootStatus = document.getElementById('bootStatus');
-    var bootLines = document.querySelectorAll('[data-boot-line]');
-    var bootStages = ['INITIALIZING', 'MOUNTING', 'LINKING', 'SYSTEM READY'];
-    var revealed = false;
-
-    /* Pointer-reactive 3D loading window */
-    var bootRx = -8;
-    var bootRy = 13;
-    var bootTrx = -8;
-    var bootTry = 13;
-    var bootRaf = 0;
-
-    function renderBootTilt() {
-      if (revealed || !bootWindow) { bootRaf = 0; return; }
-      bootRx += (bootTrx - bootRx) * 0.14;
-      bootRy += (bootTry - bootRy) * 0.14;
-      bootWindow.style.setProperty('--boot-rx', bootRx.toFixed(2) + 'deg');
-      bootWindow.style.setProperty('--boot-ry', bootRy.toFixed(2) + 'deg');
-      if (Math.abs(bootTrx - bootRx) > 0.02 || Math.abs(bootTry - bootRy) > 0.02) {
-        bootRaf = window.requestAnimationFrame(renderBootTilt);
-      } else {
-        bootRaf = 0;
-      }
-    }
-
-    function onBootPointer(ev) {
-      if (revealed || reducedMotion || !bootWindow) return;
-      var nx = ev.clientX / Math.max(1, window.innerWidth) - 0.5;
-      var ny = ev.clientY / Math.max(1, window.innerHeight) - 0.5;
-      bootTrx = -8 - ny * 18;
-      bootTry = 13 + nx * 24;
-      if (!bootRaf) bootRaf = window.requestAnimationFrame(renderBootTilt);
-    }
-
-    function setBootProgress(p) {
-      var pct = Math.round(Core.clamp(p, 0, 1) * 100);
-      if (bootBar) bootBar.style.width = pct + '%';
-      if (bootPct) bootPct.textContent = (pct < 10 ? '0' : '') + pct + '%';
-      var step = pct < 25 ? 0 : pct < 55 ? 1 : pct < 85 ? 2 : 3;
-      for (var i = 0; i < bootLines.length; i++) {
-        bootLines[i].classList.toggle('is-on', i <= step);
-      }
-      if (bootStatus) bootStatus.textContent = bootStages[step];
-    }
-
-    function reveal() {
-      if (revealed) return;
-      revealed = true;
-      window.removeEventListener('pointermove', onBootPointer);
-      setBootProgress(1);
-      document.body.classList.remove('is-loading');
-      document.body.classList.add('is-ready');
-      window.setTimeout(function () {
+    window.VantaIntro = {
+      hide: function () {
+        document.body.classList.remove('is-ready', 'reveal-done');
+        document.body.classList.add('is-loading');
+      },
+      reveal: function () {
+        document.body.classList.remove('is-loading');
+        document.body.classList.add('is-ready');
+      },
+      finish: function () {
         document.body.classList.add('reveal-done');
-      }, 1550);
-      if (bootVeil) {
-        window.setTimeout(function () {
-          if (bootVeil.parentNode) bootVeil.parentNode.removeChild(bootVeil);
-        }, 1300);
-      }
-    }
-
-    if (reducedMotion) {
-      setBootProgress(1);
-      window.requestAnimationFrame(function () { window.requestAnimationFrame(reveal); });
-    } else {
-      window.addEventListener('pointermove', onBootPointer, { passive: true });
-      var bootStart = performance.now();
-      var BOOT_MS = 1050;
-      function bootTick(now) {
-        var p = Core.clamp((now - bootStart) / BOOT_MS, 0, 1);
-        setBootProgress(Core.easeInOutCubic(p));
-        if (p < 1) {
-          window.requestAnimationFrame(bootTick);
-        } else {
-          window.setTimeout(reveal, 180);
-        }
-      }
-      window.requestAnimationFrame(bootTick);
-      window.setTimeout(reveal, 1900);
-    }
+      },
+      reducedMotion: reducedMotion
+    };
 
     /* ---------- Inspection / test API (non-visual) ---------- */
 

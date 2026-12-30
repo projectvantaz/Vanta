@@ -53,6 +53,7 @@ pub struct AssetVersions {
     pub tcore: str,
     pub term: str,
     pub namefx: str,
+    pub shatter: str,
 }
 
 pub fn main_page_html(d: SiteData, tags: AssetVersions) -> str {
@@ -69,6 +70,7 @@ pub fn main_page_html(d: SiteData, tags: AssetVersions) -> str {
     let tcore_v: str = tags.tcore.clone()
     let term_v: str = tags.term.clone()
     let namefx_v: str = tags.namefx.clone()
+    let shatter_v: str = tags.shatter.clone()
     let css_href: str = "/assets/main.css?v=${css_v}"
     let data_href: str = "/assets/site-data.js?v=${data_v}"
     let core_href: str = "/assets/player-core.js?v=${core_v}"
@@ -76,6 +78,7 @@ pub fn main_page_html(d: SiteData, tags: AssetVersions) -> str {
     let tcore_href: str = "/assets/terminal-core.js?v=${tcore_v}"
     let term_href: str = "/assets/terminal.js?v=${term_v}"
     let namefx_href: str = "/assets/name-glitch.js?v=${namefx_v}"
+    let shatter_href: str = "/assets/shatter.js?v=${shatter_v}"
     let first_src: str = if d.videos.get_view(0u64) is .Some(v) { v.src.clone() } else { "/videos/scene-01.mp4" }
     let dl_href: str = d.download_path.clone()
     let scene_total: str = pad2(d.videos.len())
@@ -99,28 +102,15 @@ pub fn main_page_html(d: SiteData, tags: AssetVersions) -> str {
   <script defer src="$main_href"></script>
   <script defer src="$namefx_href"></script>
   <script defer src="$term_href"></script>
+  <script defer src="$shatter_href"></script>
 </head>
 <body class="is-loading">
-  <div class="boot-veil" id="bootVeil" aria-hidden="true">
-    <div class="boot-rig">
-      <div class="boot-window" id="bootWindow">
-        <div class="boot-panel">
-          <div class="boot-chrome"><i></i><i></i><i></i><span>vanta://boot</span></div>
-          <div class="boot-inner">
-            <div class="boot-mark"><span>V</span></div>
-            <div class="boot-title">VANTA</div>
-            <div class="boot-track"><span id="bootBar"></span></div>
-            <div class="boot-meta"><span id="bootStatus">INITIALIZING</span><span id="bootPct">00%</span></div>
-            <div class="boot-log">
-              <span data-boot-line="0">MOUNTING PROFILE</span>
-              <span data-boot-line="1">LINKING PROJECTS</span>
-              <span data-boot-line="2">STARTING TERMINAL</span>
-              <span data-boot-line="3">SYSTEM READY</span>
-            </div>
-          </div>
-        </div>
-      </div>
+  <div class="shatter-veil" id="shatterVeil" aria-hidden="true">
+    <div class="glass-pane" id="glassPane">
+      <span class="glass-hint" id="glassHint">CLICK TO SHATTER</span>
     </div>
+    <canvas class="shatter-canvas" id="shatterCanvas"></canvas>
+    <div class="glass-flash" id="glassFlash"></div>
   </div>
 
   <div class="bg-stage" aria-hidden="true">
@@ -250,6 +240,9 @@ pub fn main_page_html(d: SiteData, tags: AssetVersions) -> str {
         </div>
         <button type="button" class="icon-btn next-btn" id="nextSceneBtn" aria-label="Next background video" title="Next scene">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 5 8 7-8 7V5Z"/><path d="M18 5v14"/></svg>
+        </button>
+        <button type="button" class="icon-btn replay-btn" id="replayIntroBtn" aria-label="Replay glass shatter intro" title="Replay glass shatter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 9.5 9.5 3 12l6.5 2.5L12 21l2.5-6.5L21 12l-6.5-2.5L12 3Z"/></svg>
         </button>
       </div>
 
@@ -516,12 +509,14 @@ pub fn build_site(root: str) -> BuildReport needs { std.sys.Fs } fails { std.sys
     let web_tcore: str = std.sys.Fs.read_text(std.path.join(root, "web/terminal-core.js"))?
     let web_term: str = std.sys.Fs.read_text(std.path.join(root, "web/terminal.js"))?
     let web_namefx: str = std.sys.Fs.read_text(std.path.join(root, "web/name-glitch.js"))?
+    let web_shatter: str = std.sys.Fs.read_text(std.path.join(root, "web/shatter.js"))?
     std.sys.write_text(std.path.join(assets_out, "main.css"), web_css)?
     std.sys.write_text(std.path.join(assets_out, "player-core.js"), web_core)?
     std.sys.write_text(std.path.join(assets_out, "main.js"), web_main)?
     std.sys.write_text(std.path.join(assets_out, "terminal-core.js"), web_tcore)?
     std.sys.write_text(std.path.join(assets_out, "terminal.js"), web_term)?
     std.sys.write_text(std.path.join(assets_out, "name-glitch.js"), web_namefx)?
+    std.sys.write_text(std.path.join(assets_out, "shatter.js"), web_shatter)?
 
 
     let site_data: SiteData = make_site_data(move tracks)
@@ -536,6 +531,7 @@ pub fn build_site(root: str) -> BuildReport needs { std.sys.Fs } fails { std.sys
     let tcore_tag: str = content_tag(web_tcore)
     let term_tag: str = content_tag(web_term)
     let namefx_tag: str = content_tag(web_namefx)
+    let shatter_tag: str = content_tag(web_shatter)
     let versions: AssetVersions = AssetVersions {
         css: css_tag,
         data: data_tag,
@@ -544,6 +540,7 @@ pub fn build_site(root: str) -> BuildReport needs { std.sys.Fs } fails { std.sys
         tcore: tcore_tag,
         term: term_tag,
         namefx: namefx_tag,
+        shatter: shatter_tag,
     }
     std.sys.write_text(std.path.join(public_dir, "index.html"), main_page_html(site_data, versions))?
     std.sys.write_text(std.path.join(dl_out, "index.html"), download_page_html(format_mb(apk_bytes), apk_copied))?
